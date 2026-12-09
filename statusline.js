@@ -12,16 +12,66 @@ function formatTokens(n) {
   return String(n);
 }
 
-function getSessionStartTime(transcriptPath) {
+// Tempo de trabalho: soma de cada turno (da sua mensagem ate o fim da resposta).
+// O tempo parado esperando voce nao conta. Le o transcript de forma incremental,
+// guardando o progresso num arquivo temporario por sessao.
+const STALL_MS = 10 * 60 * 1000; // turno sem registro novo ha 10 min = interrompido
+
+function isUserPrompt(e) {
+  if (e.type !== 'user' || e.isMeta || e.isSidechain || e.isCompactSummary || e.toolUseResult) return false;
+  const c = e.message && e.message.content;
+  if (typeof c === 'string') return true;
+  return Array.isArray(c) && c.length > 0 && !c.some(x => x && x.type === 'tool_result');
+}
+
+function getActiveTime(transcriptPath, sessionId) {
   try {
     if (!transcriptPath || !fs.existsSync(transcriptPath)) return null;
-    const content = fs.readFileSync(transcriptPath, 'utf8');
-    const lines = content.trim().split('\n');
-    for (const line of lines) {
-      if (!line.trim()) continue;
-      const entry = JSON.parse(line);
-      if (entry.timestamp) return new Date(entry.timestamp);
+    const size = fs.statSync(transcriptPath).size;
+    const cacheFile = path.join(os.tmpdir(), `claude-statusline-${sessionId || 'x'}.json`);
+    let st = { offset: 0, doneMs: 0, turnStart: null, turnLast: null };
+    try {
+      const c = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
+      if (c && c.path === transcriptPath && c.offset <= size) st = c;
+    } catch (e) {}
+
+    if (size > st.offset) {
+      const fd = fs.openSync(transcriptPath, 'r');
+      const buf = Buffer.alloc(size - st.offset);
+      fs.readSync(fd, buf, 0, buf.length, st.offset);
+      fs.closeSync(fd);
+      const end = buf.lastIndexOf(10); // so linhas completas
+      if (end >= 0) {
+        for (const line of buf.slice(0, end).toString('utf8').split('\n')) {
+          if (!line.trim()) continue;
+          let e;
+          try { e = JSON.parse(line); } catch (err) { continue; }
+          const t = e.timestamp ? Date.parse(e.timestamp) : NaN;
+          if (!t) continue;
+          if (isUserPrompt(e)) {
+            if (st.turnStart != null) st.doneMs += Math.max(0, st.turnLast - st.turnStart);
+            st.turnStart = t; st.turnLast = t;
+          } else if (st.turnStart != null) {
+            if (e.type === 'system' && e.subtype === 'turn_duration') {
+              st.doneMs += Math.max(0, t - st.turnStart);
+              st.turnStart = null; st.turnLast = null;
+            } else {
+              st.turnLast = Math.max(st.turnLast, t);
+            }
+          }
+        }
+        st.offset += end + 1;
+      }
+      st.path = transcriptPath;
+      try { fs.writeFileSync(cacheFile, JSON.stringify(st)); } catch (e) {}
     }
+
+    let total = st.doneMs;
+    if (st.turnStart != null) {
+      const now = Date.now();
+      total += (now - st.turnLast < STALL_MS) ? now - st.turnStart : st.turnLast - st.turnStart;
+    }
+    return total;
   } catch (e) {}
   return null;
 }
@@ -142,12 +192,9 @@ process.stdin.on('end', () => {
 
     // Tempo de sessao
     let timeStr = '';
-    const startTime = getSessionStartTime(data.transcript_path);
-    if (startTime) {
-      const elapsed = Date.now() - startTime.getTime();
-      if (elapsed >= 0) {
-        timeStr = ` \u2502 \x1b[2m\u23F0 ${formatElapsed(elapsed)}\x1b[0m`;
-      }
+    const elapsed = getActiveTime(data.transcript_path, session);
+    if (elapsed != null) {
+      timeStr = ` \u2502 \x1b[2m\u23F0 ${formatElapsed(elapsed)}\x1b[0m`;
     }
 
     // Current task from todos

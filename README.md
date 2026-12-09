@@ -7,7 +7,7 @@ Opus 5.5 ⚡high │ meu-projeto ⎇ main ████████░░ 83% (66
 ▸ 130 tok/s │ 5h ▰▱▱▱▱▱▱▱▱▱ 3% (↺ 4h18m) │ 7d ▰▰▰▰▰▱▱▱▱▱ 55% (↺ 22h18m)
 ```
 
-**Linha 1:** modelo, effort, tarefa em andamento, pasta, branch, contexto e tempo de sessão.
+**Linha 1:** modelo, effort, tarefa em andamento, pasta, branch, contexto e tempo de trabalho.
 **Linha 2:** velocidade da última resposta e os limites de uso (5h, 7 dias e gasto).
 
 ## Contexto contado até a compactação
@@ -19,6 +19,13 @@ janela inteira. A cor da barra muda com a proximidade: verde, amarelo a partir d
 partir de 80% e vermelho a partir de 95%.
 
 Os tokens somam o que entrou novo e o que veio do cache, que é o contexto carregado de fato.
+
+## Tempo de trabalho
+
+O ⏰ soma só o tempo em que o Claude está trabalhando: da sua mensagem até o fim da resposta. O tempo
+parado esperando você não conta. Uma resposta interrompida sem registro novo há 10 minutos é dada
+por encerrada no último registro. O transcript é lido de forma incremental, com o progresso guardado
+num arquivo temporário por sessão.
 
 ## Instalação
 
