@@ -173,7 +173,7 @@ process.stdin.on('end', () => {
       if (tokens < 1000 && windowSize) tokens = Math.round((usedPct / 100) * windowSize);
 
       // Referencia = limite da compactacao automatica (ou a janela, se desligada)
-      const limit = getAutoCompactAt(windowSize) || windowSize;
+      const limit = getAutoCompactAt(windowSize, data.model?.id) || windowSize;
       const used = limit
         ? Math.max(0, Math.min(100, Math.round((tokens / limit) * 100)))
         : Math.max(0, Math.min(100, Math.round(usedPct)));
@@ -246,15 +246,16 @@ process.stdin.on('end', () => {
   } catch (e) {}
 });
 
-// Limite da compactacao automatica, lido do settings.json (autoCompactWindow).
-// Devolve null se a compactacao esta desligada.
-function getAutoCompactAt(windowSize) {
+// Limite da compactacao automatica, lido do settings.json: primeiro o do modelo em uso
+// (modelSettings.<id>.autoCompactWindow), depois o geral. null = compactacao desligada.
+function getAutoCompactAt(windowSize, modelId) {
   try {
     const cfg = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.claude', 'settings.json'), 'utf8'));
     if (cfg.autoCompactEnabled === false) return null;
     const pctOverride = Number(process.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE);
     if (pctOverride > 0 && pctOverride <= 100 && windowSize) return Math.round(windowSize * pctOverride / 100);
-    const w = Number(cfg.autoCompactWindow);
+    const perModel = modelId && cfg.modelSettings && cfg.modelSettings[String(modelId).replace(/\[.*\]$/, '')];
+    const w = Number((perModel && perModel.autoCompactWindow) || cfg.autoCompactWindow);
     if (w > 0) return windowSize ? Math.min(w, windowSize) : w;
     return windowSize || null;
   } catch (e) {}

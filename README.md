@@ -13,8 +13,8 @@ Opus 5.5 ⚡high │ meu-projeto ⎇ main ████████░░ 83% (66
 ## Contexto contado até a compactação
 
 O total do contexto é o ponto em que o Claude Code compacta a conversa, não o tamanho da janela.
-O valor vem do `autoCompactWindow` do `~/.claude/settings.json` (ou de
-`CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`). Com a compactação automática desligada, o total volta a ser a
+O valor vem do `~/.claude/settings.json`: primeiro o `autoCompactWindow` do modelo em uso
+(`modelSettings.<modelo>.autoCompactWindow`), depois o geral, ou `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`. Com a compactação automática desligada, o total volta a ser a
 janela inteira. A cor da barra muda com a proximidade: verde, amarelo a partir de 60%, laranja a
 partir de 80% e vermelho a partir de 95%.
 
@@ -45,3 +45,9 @@ Requer Node.js.
 ```
 
 No Windows, use o caminho absoluto, por exemplo `node "C:/Users/<você>/.claude/hooks/statusline.js"`.
+
+Em servidor Linux com Node só pelo nvm (fora do PATH), use um comando que acha o `node` sozinho:
+
+```json
+"command": "sh -c 'N=$(command -v node || ls -d ~/.nvm/versions/node/*/bin/node | sort -V | tail -1); exec \"$N\" ~/.claude/hooks/statusline.js'"
+```
